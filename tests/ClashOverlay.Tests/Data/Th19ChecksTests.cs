@@ -55,6 +55,20 @@ public class Th19ChecksTests(GameDataFixture fixture)
     [InlineData("Heroic Spell", 4)]
     public void Unit_max_at_TH19(string name, int max) => Assert.Equal(max, Home(name).MaxLevelFor(19));
 
+    // The data gives level 1 of most spells Town Hall 3; they unlock with their Spell Factory level instead.
+    [Theory]
+    [InlineData("Lightning Spell", 5)]
+    [InlineData("Poison Spell", 8)]
+    [InlineData("Overgrowth Spell", 12)]
+    [InlineData("Totem Spell", 16)]
+    [InlineData("Heroic Spell", 17)]
+    public void Spells_unlock_with_their_factory(string name, int hall)
+    {
+        var spell = Home(name);
+        Assert.Equal(hall, spell.FirstHall);
+        Assert.Equal(0, spell.MaxLevelFor(hall - 1));
+    }
+
     [Theory]
     [InlineData("Spiky Tower")]
     [InlineData("Firecracker Tower")]

@@ -104,6 +104,22 @@ internal static class ScreenshotRunner
         await Settle();
         log.LogInformation("E2E second account: {Name}, sync \"{Sync}\", warning {Warning}", vm.AccountName, vm.SyncText, vm.SyncWarning);
         shots.Add(Save(frame, dir, "e2e-second-account.png"));
+
+        // Spells unlock with their Spell Factory level, not the Town Hall 3 the data gives their first level.
+        if (vm.Tabs.OfType<MaxTab>().FirstOrDefault() is { } altMax && altMax.Filters.FirstOrDefault(c => c.Key == nameof(Category.Spells)) is { } spells)
+        {
+            var shownTab = vm.SelectedTab;
+            vm.SelectedTab = altMax;
+            altMax.Filter = spells;
+            await Settle();
+            var early = altMax.Rows.Where(r => r.Name is "Totem Spell" or "Heroic Spell" or "Revive Spell" or "Angry Spell").Select(r => r.Name).ToList();
+            log.Log(early.Count == 0 ? LogLevel.Information : LogLevel.Warning, "E2E spell unlocks at {Hall}: {Count} spells to max, too early [{Early}]: {Result}",
+                vm.AccountHall, altMax.Rows.Count(), string.Join(", ", early), early.Count == 0 ? "ok" : "FAILED");
+            shots.Add(Save(frame, dir, "e2e-th13-spells.png"));
+            altMax.Filter = altMax.Filters[0];
+            vm.SelectedTab = shownTab;
+        }
+
         vm.SelectAccount(0);
         await vm.LoadAsync(force: false);
         await Settle();

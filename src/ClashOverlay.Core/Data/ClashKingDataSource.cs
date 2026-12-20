@@ -167,7 +167,7 @@ public sealed class ClashKingDataSource(string dataDir, ILogger? logger = null) 
                 var item = raw.Group switch
                 {
                     "buildings" or "traps" => Structure(raw, firstHall),
-                    _ => Unit(raw),
+                    _ => Unit(raw, FactoryHall(raw.Json)),
                 };
                 if (item is not null)
                 {
@@ -176,6 +176,27 @@ public sealed class ClashKingDataSource(string dataDir, ILogger? logger = null) 
             }
 
             return new GameData(items, tiers, bb, war, info);
+        }
+
+        /// <summary>
+        /// The hall level a unit's production building needs to reach the level that unlocks the unit (0 if unknown).
+        /// The data gives level 1 of most spells Town Hall 3, so Totem Spell looked unlockable long before its factory.
+        /// </summary>
+        private int FactoryHall(JsonElement unit)
+        {
+            var building = Str(unit, "production_building");
+            var level = Int(unit, "production_building_level");
+            var village = VillageOf(unit);
+            var raw = building is null || level <= 0
+                ? null
+                : _raw.FirstOrDefault(r => r.Group == "buildings" && VillageOf(r.Json) == village
+                    && string.Equals(Str(r.Json, "name"), building, StringComparison.OrdinalIgnoreCase));
+            if (raw is null || !raw.Json.TryGetProperty("levels", out var levels) || levels.ValueKind != JsonValueKind.Array)
+            {
+                return 0;
+            }
+
+            return levels.EnumerateArray().Where(l => Int(l, "level") == level).Select(l => NullableInt(l, "required_townhall") ?? 0).FirstOrDefault();
         }
 
         private static Village VillageOf(JsonElement e) =>
@@ -299,7 +320,7 @@ public sealed class ClashKingDataSource(string dataDir, ILogger? logger = null) 
             return u.EnumerateArray().Select(x => new HallUnlock(Int(x, "_id"), Int(x, "quantity"))).Where(x => x.ItemId > 0).ToList();
         }
 
-        private static ItemDef? Unit(RawItem raw)
+        private static ItemDef? Unit(RawItem raw, int factoryHall)
         {
             var e = raw.Json;
             var id = raw.Id;
@@ -338,7 +359,7 @@ public sealed class ClashKingDataSource(string dataDir, ILogger? logger = null) 
                     // what it takes to reach it. Unlocking level 1 is free (it comes with the building that trains it).
                     var prev = i > 0 ? ordered[i - 1] : (JsonElement?)null;
                     var costs = prev is { } p ? UnitCost(p, resource) : [];
-                    var hall = NullableInt(l, "required_townhall") ?? previousHall;
+                    var hall = Math.Max(NullableInt(l, "required_townhall") ?? previousHall, factoryHall);
                     previousHall = Math.Max(1, hall);
                     levels.Add(new LevelDef
                     {
